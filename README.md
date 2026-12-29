@@ -4,7 +4,7 @@
 
 **A free, open source Windows viewer for PTC Creo Parametric files: parts (`.prt`), assemblies (`.asm`) and drawings (`.drw`), with the feature tree, sketches, dimensions and measuring.**
 
-Our company, [Capplus Technologies](https://capplustech.com), made the switch from Creo to another CAD program. We didn't rebuild all of our models, especially for old legacy stuff. So, we kept a Creo license around so we could jump back into those old files without losing the feature tree. We built Freo as a way to convert and be able to view those old files with full access to the feature tree. This allowed us to stop paying for the Creo license we were using a couple of times a month at most.
+Our company, [Capplus Technologies](https://capplustech.com), switched from Creo to another CAD program. We never rebuilt all of our old models, so we kept one Creo license just to open them and see the feature tree. We only used it a couple of times a month at most. We built Freo to convert those files once and view them anytime, feature tree included, so we could stop paying for that license.
 
 **Convert your files while you still have a Creo license.** After that, viewing them needs no license.
 
