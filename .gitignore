@@ -1,0 +1,14 @@
+# Converted designs and work files never belong in the repository
+/data/
+/work/
+/runtime/
+/dist/
+*.prt
+*.prt.*
+*.asm
+*.asm.*
+*.drw
+*.drw.*
+*.stp
+*.bak
+trail.txt*

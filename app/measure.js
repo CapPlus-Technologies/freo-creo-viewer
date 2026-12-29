@@ -1,0 +1,32 @@
+// Measuring maths. Items are in the open model's space and units.
+// point {p} | line {a,b,len} | circle {c,n,r,len,pts} | curve {pts,len} | plane {p,n,area} | cylinder {c,n,r,area} | face {p,area}
+const M = (() => {
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => Math.hypot(...a), unit = a => { const l = len(a) || 1; return a.map(x => x / l) }, dist = (a, b) => len(sub(a, b));
+  const PAR = 1e-4;
+  function fitCircle(pts) { const n = pts.length; if (n < 7) return null; const a = pts[0], b = pts[Math.floor(n / 3)], c = pts[Math.floor(2 * n / 3)], u = sub(b, a), v = sub(c, a), w = cross(u, v), w2 = dot(w, w); if (w2 < 1e-16 * (dot(u, u) * dot(v, v) || 1) || !w2) return null;
+    const ctr = add(a, add(cross(w, u).map(x => x * dot(v, v)), cross(v, w).map(x => x * dot(u, u))).map(x => x / (2 * w2))), r = dist(ctr, a), nn = unit(w); if (!pts.every(p => Math.abs(dist(p, ctr) - r) < r * 2e-3 + 3e-5 && Math.abs(dot(sub(p, ctr), nn)) < r * 2e-3 + 3e-5)) return null; return { c: ctr, n: nn, r } }
+  function edge(pts, l) { const L = pts.slice(1).reduce((s, p, i) => s + dist(p, pts[i]), 0); if (pts.length === 2) return { k: 'line', a: pts[0], b: pts[1], len: l ?? L }; const c = fitCircle(pts); return c ? { k: 'circle', ...c, pts, len: l ?? L } : { k: 'curve', pts, len: l ?? L } }
+  // Creo splits a hole into two half circles. Join the pieces into one circle, or round out a lone arc, so distances use the true curve.
+  function round(c, all) { let L = 0; for (const o of all) if (o.k === 'circle' && Math.abs(o.r - c.r) < 1e-4 + c.r * 1e-3 && dist(o.c, c.c) < 1e-4 + c.r * 1e-3 && Math.abs(dot(o.n, c.n)) > .9999) L += o.len;
+    const full = L > c.r * 2 * Math.PI * .995 && L < c.r * 2 * Math.PI * 1.005, u = unit(sub(c.pts[0], c.c)), w = cross(c.n, u), P = t => add(add(c.c, u, c.r * Math.cos(t)), w, c.r * Math.sin(t)); if (full) return { ...c, len: c.r * 2 * Math.PI, pts: Array.from({ length: 361 }, (_, i) => P(i * Math.PI / 180)) };
+    const pts = [c.pts[0]]; for (let i = 1; i < c.pts.length; i++) for (let j = 1; j <= 8; j++) pts.push(add(c.c, unit(sub(add(c.pts[i - 1], sub(c.pts[i], c.pts[i - 1]), j / 8), c.c)), c.r)); return { ...c, pts } }
+  // What each item is measured from: a point, an endless line, or a flat plane.
+  function core(i) { switch (i.k) { case 'point': return { t: 'p', p: i.p, w: 'Point' }; case 'circle': return { t: 'p', p: i.c, w: 'Center' }; case 'line': return { t: 'l', p: i.a, d: unit(sub(i.b, i.a)), m: add(i.a, sub(i.b, i.a), .5), w: 'Edge' }; case 'cylinder': return { t: 'l', p: i.c, d: i.n, m: i.c, w: 'Axis' }; case 'plane': return { t: 'f', p: i.p, d: i.n, w: 'Face' } } return null }
+  const onLine = (p, l) => add(l.p, l.d, dot(sub(p, l.p), l.d)), onPlane = (p, f) => add(p, f.d, -dot(sub(p, f.p), f.d)), ang = (a, b) => Math.acos(Math.min(1, Math.abs(dot(a, b)))) * 180 / Math.PI;
+  function segSeg(p, q, r, s) { const d1 = sub(q, p), d2 = sub(s, r), w = sub(p, r), a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, w), cl = x => Math.min(1, Math.max(0, x)); let x, y; if (a < 1e-18 && e < 1e-18) x = y = 0; else if (a < 1e-18) { x = 0; y = cl(f / e) } else { const c = dot(d1, w); if (e < 1e-18) { y = 0; x = cl(-c / a) } else { const b = dot(d1, d2), den = a * e - b * b; x = den > 1e-14 * a * e ? cl((b * f - c * e) / den) : 0; y = (b * x + f) / e; if (y < 0) { y = 0; x = cl(-c / a) } else if (y > 1) { y = 1; x = cl((b - c) / a) } } } const A = add(p, d1, x), B = add(r, d2, y); return [A, B, dist(A, B)] }
+  const segs = i => i.k === 'point' ? [[i.p, i.p]] : i.k === 'line' ? [[i.a, i.b]] : i.pts ? i.pts.slice(1).map((p, j) => [i.pts[j], p]) : null;
+  function nearest(a, b) { const A = segs(a), B = segs(b); if (!A || !B) return null; let best = null; for (const s of A) for (const t of B) { const r = segSeg(s[0], s[1], t[0], t[1]); if (!best || r[2] < best[2]) best = r } return best }
+  const xyz = (a, b) => { const d = sub(b, a); return ['X', 'Y', 'Z'].map((n, i) => ({ n: n + ' distance', v: Math.abs(d[i]), u: 'len' })) };
+  function one(i) { switch (i.k) { case 'point': return ['X', 'Y', 'Z'].map((n, j) => ({ n, v: i.p[j], u: 'len' })); case 'line': return [{ n: 'Length', v: i.len, u: 'len' }]; case 'circle': return [{ n: 'Diameter', v: i.r * 2, u: 'len' }, { n: 'Radius', v: i.r, u: 'len' }, { n: i.len > i.r * 6.28 ? 'Circumference' : 'Arc length', v: i.len, u: 'len' }]; case 'curve': return [{ n: 'Length', v: i.len, u: 'len' }];
+    case 'cylinder': return [{ n: 'Diameter', v: i.r * 2, u: 'len' }, { n: 'Radius', v: i.r, u: 'len' }, i.area != null && { n: 'Face area', v: i.area, u: 'area' }].filter(Boolean); default: return i.area != null ? [{ n: 'Face area', v: i.area, u: 'area' }] : [] } }
+  function two(a, b) { const out = []; let line = null; let x = core(a), y = core(b);
+    if (x && y) { const o = { p: 0, l: 1, f: 2 }; if (o[x.t] > o[y.t]) [x, y] = [y, x]; const name = x.w === y.w && x.w !== 'Point' ? `${x.w} to ${x.w.toLowerCase()}` : x.w === 'Point' && y.w === 'Point' ? 'Distance' : `${x.w} to ${y.w.toLowerCase()}`, D = (p, q, n = name) => { out.push({ n, v: dist(p, q), u: 'len' }); line = [p, q] }, A = v => out.push({ n: 'Angle', v, u: 'ang' });
+      if (x.t === 'p' && y.t === 'p') { D(x.p, y.p); out.push(...xyz(x.p, y.p)) } else if (x.t === 'p') D(x.p, y.t === 'l' ? onLine(x.p, y) : onPlane(x.p, y));
+      else if (x.t === 'l' && y.t === 'l') { const v = ang(x.d, y.d); if (v < PAR * 57.3) D(x.m, onLine(x.m, y)); else A(v) }
+      else if (x.t === 'l') { const v = 90 - ang(x.d, y.d); if (v < PAR * 57.3) D(x.m, onPlane(x.m, y)); else A(v) } else { const v = ang(x.d, y.d); if (v < PAR * 57.3) D(x.p, onPlane(x.p, y)); else A(v) } }
+    const n = nearest(a, b); if (n && !(a.k === 'point' && b.k === 'point') && !(out[0] && out[0].u === 'len' && Math.abs(out[0].v - n[2]) < 1e-6)) { out.push({ n: 'Shortest distance' + (a.pts || b.pts ? ' (about)' : ''), v: n[2], u: 'len' }); if (!line) line = [n[0], n[1]] }
+    if (!out.length) out.push({ n: 'These two can\u2019t be measured together. Try an edge or point.', v: null }); return { rows: out, line } }
+  return { edge, round, one, two, sub, add, dot, len, unit, dist, segSeg, fitCircle };
+})();
+if (typeof module !== 'undefined') module.exports = M;
